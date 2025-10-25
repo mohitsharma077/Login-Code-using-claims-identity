@@ -1,0 +1,170 @@
+Login Code using identity in asp.net core mvc-
+Model Class-
+public class User
+{
+    [Key]
+    public int ID { get; set; }
+    public Guid UserGUID { get; set; } = Guid.NewGuid();
+
+
+    [Required(ErrorMessage = "Please Enter Name")]
+    [StringLength(200)]
+    public string? Name { get; set; }
+
+
+    [Required(ErrorMessage = "Please Enter Email")]
+    [StringLength(100)]
+    public string? Email { get; set; }
+
+    
+    [Required(ErrorMessage = "Please Enter Password")]
+    public string? Password { get; set; }
+    
+    public string? Role { get; set; }
+    public bool Is_Active { get; set; }
+    public DateTime Created_Date { get; set; } = DateTime.Now;
+}
+AuthController-
+public async Task<IActionResult> Login()
+{
+    return View();
+}
+
+[HttpPost]
+public async Task<IActionResult> Login(IFormCollection collection)
+{
+    string username = collection["username"].ToString().Trim();
+    string password = collection["password"].ToString().Trim();
+
+    if (!String.IsNullOrEmpty(username) && !String.IsNullOrEmpty(password))
+    {
+        var user = await _context.Users.Where(u => u.Email == username && u.Password == password).FirstOrDefaultAsync();
+        if (user != null)
+        {
+            if (user.Is_Active)
+            {
+                List<Claim> claims = new List<Claim>()
+                {
+                    new Claim (ClaimTypes.Name, user.Name),
+                    new Claim(ClaimTypes.Role, user.Role),
+                    new Claim(ClaimTypes.Email, user.Email),
+                    new Claim("UserID", user.ID.ToString())
+                };
+                ClaimsIdentity identity = new ClaimsIdentity(claims, "WebApp Identity");
+                ClaimsPrincipal principle = new ClaimsPrincipal(new[] { identity });
+                HttpContext.SignInAsync(principle);
+                return RedirectToAction("Index", "Home");
+            }
+            else
+            {
+                TempData["Error_Message"] = "Inactive user";
+                return View();
+            }
+        }
+        else
+        {
+            TempData["Error_Message"] = "Oops! Invalid credentials";
+            return View();
+        }
+    }
+    else
+    {
+        TempData["Error_Message"] = "Please enter username/password";
+        return View();
+    }
+}
+
+public async Task<IActionResult> Logout()
+{
+    await HttpContext.SignOutAsync();
+    return RedirectToAction("Login", "Auth");
+}
+Login View cshtml code-
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login - WebApp</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/WebApp.styles.css" asp-append-version="true" />
+    <style>
+        .card {
+            background-color: #e4ebdc;
+            background-clip: border-box;
+            border: 1px solid rgba(0, 0, 0, .125);
+            border-radius: .25rem;
+            width: 500px;
+            margin: 100px 0 0 100px;
+        }
+
+        .login-page {
+            -ms-flex-align: center;
+            align-items: center;
+            background-color: #fff;
+            display: -ms-flexbox;
+            display: flex;
+            -ms-flex-direction: column;
+            flex-direction: column;
+            height: 100vh;
+            -ms-flex-pack: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body class="login-page">
+    <div class="card">
+        <div class="card-body">
+            <form asp-controller="Auth" asp-action="Login" method="post">
+                <h2>Login to your account</h2>
+                @{
+                    if (TempData["Error_Message"] != null)
+                    {
+                        <span class="text-danger" style="font-size: 20px;font-weight: 700;">@TempData["Error_Message"]</span>
+                    }
+                }
+                <div class="row">
+                    <div class="col-xl-12 col-md-12 com-sm-12 mb-2">
+                        <label class="form-label">Username</label>
+                        <input type="text" name="username" class="form-control" />
+                    </div>
+                    <div class="col-xl-12 col-md-12 com-sm-12 mb-2">
+                        <label class="form-label">Password</label>
+                        <input type="text" name="password" class="form-control" />
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-xl-12 col-md-12 com-sm-12 mb-2 text-center">
+                        <button type="submit" class="btn btn-sm btn-primary">Login</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+</body>
+</html>
+
+program.cs file-
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+{
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"));
+});
+
+//Authentication
+builder.Services.AddAuthentication("CookieAuth").AddCookie("CookieAuth", options =>
+{
+    options.Cookie.Name = "WebApp.Cookie";
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(2);
+    options.Cookie.HttpOnly = true;
+    options.LoginPath = "/Auth/Login";
+    options.LogoutPath = "/Auth/Logout";
+    options.SlidingExpiration = false;
+});
